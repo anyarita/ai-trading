@@ -1,0 +1,161 @@
+-- AI TRADING PostgreSQL / Supabase Production Schema
+-- Run this migration when deploying with PostgreSQL or Supabase
+
+CREATE TABLE IF NOT EXISTS bot_state (
+  id INTEGER PRIMARY KEY DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'STOPPED', -- RUNNING | PAUSED | STOPPED | EMERGENCY_STOP
+  mode TEXT NOT NULL DEFAULT 'PAPER', -- PAPER | ASSISTED | AUTONOMOUS
+  active_strategy_id TEXT,
+  emergency_policy TEXT NOT NULL DEFAULT 'HOLD_WITH_SL', -- CLOSE_ALL | HOLD_WITH_SL | CANCEL_ORDERS_ONLY
+  started_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS paper_account (
+  id INTEGER PRIMARY KEY DEFAULT 1,
+  initial_balance DOUBLE PRECISION NOT NULL DEFAULT 100000,
+  available_balance DOUBLE PRECISION NOT NULL DEFAULT 100000,
+  currency TEXT NOT NULL DEFAULT 'USDT',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS strategies (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  market_type TEXT NOT NULL, -- CRYPTO | FOREX | MEMECOIN
+  trading_style TEXT NOT NULL, -- SCALPING | DAY_TRADING | SWING_TRADING
+  risk_profile TEXT NOT NULL, -- CONSERVATIVE | MODERATE | AGGRESSIVE
+  pairs JSONB NOT NULL,
+  max_daily_trades INTEGER NOT NULL DEFAULT 12,
+  max_daily_loss_pct DOUBLE PRECISION NOT NULL DEFAULT 3.0,
+  max_position_size_usd DOUBLE PRECISION NOT NULL DEFAULT 5000,
+  stop_loss_pct DOUBLE PRECISION NOT NULL DEFAULT 1.5,
+  take_profit_pct DOUBLE PRECISION NOT NULL DEFAULT 3.0,
+  min_risk_reward DOUBLE PRECISION NOT NULL DEFAULT 1.8,
+  max_open_positions INTEGER NOT NULL DEFAULT 5,
+  trading_hours TEXT NOT NULL DEFAULT '24/7',
+  timeframe TEXT NOT NULL DEFAULT '15m',
+  is_active BOOLEAN NOT NULL DEFAULT FALSE,
+  is_template BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS connections (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  category TEXT NOT NULL, -- EXCHANGE | FOREX | WALLET | WEBHOOK
+  label TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'DISCONNECTED', -- CONNECTED | DISCONNECTED | AUTH_FAILED | PENDING | UNAVAILABLE
+  encrypted_api_key TEXT,
+  encrypted_api_secret TEXT,
+  encrypted_passphrase TEXT,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  permissions JSONB NOT NULL DEFAULT '{"read":true,"trade":true,"withdraw":false}'::jsonb,
+  last_verified_at TIMESTAMPTZ,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS positions (
+  id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  market_type TEXT NOT NULL, -- CRYPTO | FOREX | MEMECOIN
+  side TEXT NOT NULL, -- BUY | SELL
+  quantity DOUBLE PRECISION NOT NULL,
+  entry_price DOUBLE PRECISION NOT NULL,
+  current_price DOUBLE PRECISION NOT NULL,
+  stop_loss DOUBLE PRECISION,
+  take_profit DOUBLE PRECISION,
+  unrealized_pnl DOUBLE PRECISION NOT NULL DEFAULT 0,
+  unrealized_pnl_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+  fees DOUBLE PRECISION NOT NULL DEFAULT 0,
+  mode TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  strategy_id TEXT,
+  strategy_name TEXT,
+  ai_reasoning TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN', -- OPEN | CLOSED
+  opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  client_order_id TEXT UNIQUE NOT NULL,
+  symbol TEXT NOT NULL,
+  market_type TEXT NOT NULL,
+  side TEXT NOT NULL,
+  order_type TEXT NOT NULL, -- MARKET | LIMIT | STOP
+  quantity DOUBLE PRECISION NOT NULL,
+  price DOUBLE PRECISION NOT NULL,
+  stop_loss DOUBLE PRECISION,
+  take_profit DOUBLE PRECISION,
+  status TEXT NOT NULL, -- PENDING_APPROVAL | OPEN | FILLED | CANCELLED | REJECTED
+  mode TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  strategy_id TEXT,
+  ai_reasoning TEXT,
+  risk_reward DOUBLE PRECISION,
+  confidence DOUBLE PRECISION,
+  fees DOUBLE PRECISION NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  filled_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS trade_history (
+  id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  market_type TEXT NOT NULL,
+  side TEXT NOT NULL,
+  entry_price DOUBLE PRECISION NOT NULL,
+  exit_price DOUBLE PRECISION NOT NULL,
+  quantity DOUBLE PRECISION NOT NULL,
+  pnl DOUBLE PRECISION NOT NULL,
+  pnl_pct DOUBLE PRECISION NOT NULL,
+  fees DOUBLE PRECISION NOT NULL,
+  mode TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  strategy_id TEXT,
+  strategy_name TEXT,
+  ai_reasoning TEXT,
+  opened_at TIMESTAMPTZ NOT NULL,
+  closed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ai_signals (
+  id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  market_type TEXT NOT NULL,
+  direction TEXT NOT NULL, -- BUY | SELL | HOLD
+  confidence DOUBLE PRECISION NOT NULL,
+  entry_price DOUBLE PRECISION NOT NULL,
+  stop_loss DOUBLE PRECISION NOT NULL,
+  take_profit DOUBLE PRECISION NOT NULL,
+  risk_reward DOUBLE PRECISION NOT NULL,
+  position_size_usd DOUBLE PRECISION NOT NULL,
+  indicators JSONB NOT NULL,
+  reasoning TEXT NOT NULL,
+  action_taken TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS execution_logs (
+  id TEXT PRIMARY KEY,
+  level TEXT NOT NULL, -- INFO | WARN | ERROR | TRADE | RISK
+  category TEXT NOT NULL,
+  message TEXT NOT NULL,
+  details JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS webhook_configs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  token TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  auto_execute BOOLEAN NOT NULL DEFAULT FALSE,
+  default_mode TEXT NOT NULL DEFAULT 'ASSISTED',
+  last_triggered_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
