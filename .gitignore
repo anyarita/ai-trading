@@ -5,3 +5,6 @@ backend/data/*.db*
 .env.*
 *.log
 .DS_Store
+
+data/
+*.tsbuildinfo
